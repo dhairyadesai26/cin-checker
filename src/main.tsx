@@ -51,8 +51,7 @@ function Masthead() {
       <div className="topbar">
         <div className="wrap bar">
           <a href="https://www.filesure.in/" target="_blank" rel="noreferrer" className="brand">
-            <img width="36" height="36" src="./mark.svg" alt="" />
-            FileSure
+            <img width="1985" height="293" src="./filesure-logo.png" alt="FileSure" />
           </a>
           <nav aria-label="Tools">
             <Guide />

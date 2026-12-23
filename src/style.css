@@ -174,16 +174,14 @@ footer a,
 }
 .brand {
   text-decoration: none;
-  gap: 8px;
-  color: var(--ink);
-  font-size: 1.66rem;
-  font-weight: 720;
-  letter-spacing: -0.055em;
+  flex-shrink: 1;
+  min-width: 0;
 }
 .brand img {
-  height: 35px;
-  width: 35px;
-  filter: drop-shadow(0 2px 2px #1149b528);
+  display: block;
+  height: 28px;
+  width: auto;
+  max-width: 100%;
 }
 .divider {
   width: 1px;
@@ -1060,13 +1058,8 @@ details[open] summary svg {
   .bar {
     height: 60px;
   }
-  .brand {
-    font-size: 1.38rem;
-    gap: 5px;
-  }
   .brand img {
-    width: 29px;
-    height: 29px;
+    height: 21px;
   }
   .divider {
     margin: 0 9px;
@@ -1292,8 +1285,8 @@ details[open] summary svg {
     --knob: 25px;
     min-height: 32px;
   }
-  .brand {
-    font-size: 1.25rem;
+  .brand img {
+    height: 17px;
   }
   .guide-link {
     font-size: .8rem;
