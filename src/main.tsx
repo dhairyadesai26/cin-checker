@@ -317,7 +317,8 @@ function App() {
                 className="secondary upload"
                 onClick={() => fileInput.current?.click()}
                 disabled={loadingFile}
-                title="Append a .txt or single-column .csv file (up to 3 MB)"
+                aria-describedby="upload-hint"
+                title="Append identifiers from a file"
               >
                 <Upload size={16} />
                 {loadingFile ? 'Reading…' : 'Upload file'}
@@ -333,6 +334,10 @@ function App() {
                 }}
               />
             </div>
+            <p id="upload-hint">
+              Accepts <strong>.txt</strong> or single-column <strong>.csv</strong> files{' '}
+              <span>up to 3 MB.</span>
+            </p>
           </div>
           <div className={`editor${tooBig ? ' wide' : ''}`}>
             <div className="gutter" aria-hidden="true">
