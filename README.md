@@ -1,12 +1,14 @@
 # CIN & LLPIN Checker
 
-[Open the live checker](https://dhairyadesai26.github.io/cin-checker/)
+[Check one identifier](https://dhairyadesai26.github.io/cin-checker/) · [Open the bulk checker](https://dhairyadesai26.github.io/cin-checker/#checker)
 
 An independent take-home project for FileSure. Check a mixed list of Indian Corporate Identity Numbers (CINs) and Limited Liability Partnership Identification Numbers (LLPINs) in a browser. No account or API key is needed.
 
 ## Try it
 
-Paste this block, then choose **Check identifiers** or press Ctrl/⌘ + Enter.
+Choose a CIN or LLPIN example on the home page, or enter an identifier and press **Check**. The result shows decoded fields or specific corrections. Press Escape to edit the identifier.
+
+For a batch, paste multiple lines on the home page or open **Bulk checker**. Try this list, then choose **Check identifiers** or press Ctrl/⌘ + Enter.
 
 ```text
 L17110MH1973PLC019786
@@ -61,6 +63,8 @@ The test suite uses Node's native TypeScript support and test runner. The benchm
 
 ## Implementation
 
+- [Navigation](src/Site.tsx) uses hash links so the page works on a static host. The bulk editor stays mounted when you visit Home, preserving the draft, results and filters until you clear or reload. A new paste on Home cannot overwrite an open batch. Identifiers are never placed in the URL.
+- The [home page](src/Landing.tsx) and [single check](src/QuickCheck.tsx) use the same validation function as the batch worker. The sample report is computed from the [editor's example list](src/examples.ts).
 - [Identifier rules](src/domain/identifiers.ts) contain the code maps, India-local year and field-level checks. A malformed CIN of the correct length can report several errors together. Invalid rows withhold decoded facts.
 - [Batch processing](src/domain/batch.ts) separates validation, paging, file parsing and spreadsheet-safe CSV encoding. Quote escaping and a leading apostrophe on formula-like cells reduce the risk of spreadsheet formula execution. Import industry and registration columns as text in spreadsheets to preserve leading zeroes.
 - [Web worker](src/worker.ts) retains all checked rows and sends the UI only the active 25-row page. It builds CSV files in chunks. Editing cancels outstanding checks and discards stale results.
@@ -81,4 +85,4 @@ The first separator rule treated any two long runs of characters divided by whit
 - [Regional code table](https://bizexpress.in/business-birth-rate/methodology/) and [older state codes](https://ofinlegal.com/tools-calculators/cin-llpin-lookup/) inform the regional mapping. PN, ME and MR map to Maharashtra, TZ to Tamil Nadu, DC to Delhi, UW to Uttar Pradesh and WR to West Bengal. DD and DN retain their historical geographic labels.
 - Examples cross-checked against [FileSure](https://www.filesure.in/contact), [Titan’s filing](https://www.titancompany.in/sites/default/files/2025-07/SEnewspaperadwindow.pdf#page=3) and [Ladakh’s SIDCO](https://cdnbbsr.s3waas.gov.in/s395192c98732387165bf8e396c0f2dad2/uploads/2026/10/202610291816992114.pdf).
 
-Geist fonts are distributed under the [SIL Open Font License](public/Geist-LICENSE.txt). Icons use [Lucide](https://lucide.dev/license). The day and night illustrations of Mumbai harbour were generated with OpenAI image generation and compressed as WebP. The page loads the illustration for the selected theme.
+Geist fonts are distributed under the [SIL Open Font License](public/Geist-LICENSE.txt). Icons use [Lucide](https://lucide.dev/license). The day and night Mumbai harbour panoramas and the bulk editor illustrations were generated with OpenAI image generation and compressed as WebP. The page loads the artwork for the selected theme, with a smaller panorama for phones.

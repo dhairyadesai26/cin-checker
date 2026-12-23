@@ -908,7 +908,7 @@ details[open] summary svg {
   white-space: nowrap;
 }
 @media (hover: hover) {
-  button:enabled:hover:not(.primary, .part) {
+  button:enabled:hover:not(.primary, .part, .home-action, .home-link) {
     color: var(--blue);
     background: var(--tint);
   }

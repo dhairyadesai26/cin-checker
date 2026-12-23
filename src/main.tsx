@@ -2,89 +2,21 @@ import { StrictMode, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   AlertCircle,
-  ArrowUpRight,
   Clipboard,
   FileInput,
   FileText,
   LockKeyhole,
-  Moon,
   ScanLine,
-  Sun,
   Trash2,
   Upload,
 } from 'lucide-react'
-import { Breakdown, Guide } from './Guide.tsx'
+import { Breakdown } from './Guide.tsx'
 import { Results } from './Results.tsx'
 import { importText, MAX_CHARS, MAX_ROWS, sizeError, type Page } from './domain/batch.ts'
 import type { Reply, Request } from './worker.ts'
 import './style.css'
-
-const sample = [
-  'L17110MH1973PLC019786',
-  'AAA-1234',
-  'U62013MH2023PTC411571',
-  'U72900GJ2019OPC110230',
-  'U74999ZZ2021PTC123456',
-  'AAB1234',
-].join('\n')
-
-function initialDark() {
-  try {
-    return localStorage.getItem('checker-theme') === 'dark'
-  } catch {
-    return false
-  }
-}
-
-function Masthead() {
-  const [dark, setDark] = useState(initialDark)
-  useEffect(() => {
-    document.documentElement.dataset.theme = dark ? 'dark' : 'light'
-    try {
-      localStorage.setItem('checker-theme', dark ? 'dark' : 'light')
-    } catch {
-      /* Optional preference */
-    }
-  }, [dark])
-  return (
-    <header>
-      <div className="topbar">
-        <div className="wrap bar">
-          <a href="https://www.filesure.in/" target="_blank" rel="noreferrer" className="brand">
-            <img width="1985" height="293" src="./filesure-logo.png" alt="FileSure" />
-          </a>
-          <nav aria-label="Tools">
-            <Guide />
-            <span className="divider" />
-            <button
-              className="theme"
-              aria-label={`Switch to ${dark ? 'light' : 'dark'} mode`}
-              onClick={() => setDark(!dark)}
-            >
-              <Sun size={17} />
-              <Moon size={16} />
-            </button>
-          </nav>
-        </div>
-      </div>
-      <div className="wrap intro">
-        <div>
-          <h1>CIN &amp; LLPIN Checker</h1>
-          <p>Validate and decode Indian company and LLP identifiers in bulk.</p>
-        </div>
-        <div className="harbour" aria-hidden="true">
-          <img
-            src={dark ? './harbour-night.webp' : './harbour.webp'}
-            width="1080"
-            height="360"
-            alt=""
-            fetchPriority="high"
-          />
-        </div>
-      </div>
-    </header>
-  )
-}
+import { Site } from './Site.tsx'
+import { sample } from './examples.ts'
 
 function App() {
   const editor = useRef<HTMLTextAreaElement>(null)
@@ -268,6 +200,7 @@ function App() {
   useEffect(() => {
     if (!data) return
     const el = output.current!
+    if (!el.getClientRects().length) return
     el.focus({ preventScroll: true })
     if (el.getBoundingClientRect().bottom > innerHeight || el.getBoundingClientRect().top < 0) {
       el.scrollIntoView({ block: 'start' })
@@ -288,8 +221,7 @@ function App() {
 
   const tooBig = count > MAX_ROWS
   return (
-    <>
-      <Masthead />
+    <Site hasDraft={count > 0 || loadingFile || error === sizeError} startBatch={fill}>
       <main className="wrap">
         <section
           className={`panel entry${dragging ? ' dragging' : ''}`}
@@ -453,13 +385,7 @@ function App() {
         )}
         <Breakdown />
       </main>
-      <footer className="wrap">
-        <span>Independent project for FileSure. Checks format only.</span>
-        <a href="https://mcacdm.nic.in/company-master-details" target="_blank" rel="noreferrer">
-          MCA master data <ArrowUpRight size={15} />
-        </a>
-      </footer>
-    </>
+    </Site>
   )
 }
 
