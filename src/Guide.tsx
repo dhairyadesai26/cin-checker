@@ -2,43 +2,107 @@ import { useEffect, useRef, useState } from 'react'
 import { BookOpen, ChevronDown, X } from 'lucide-react'
 import { companyTypes, indiaYear, regions } from './domain/identifiers.ts'
 
-const cinParts = [
-  ['L', 'Listing status', 'Listed', 'blue'],
-  ['17110', 'Industry code', '5 digits', 'violet'],
-  ['MH', 'State', 'Maharashtra', 'teal'],
-  ['1973', 'Incorporation year', '4 digits', 'orange'],
-  ['PLC', 'Company type', 'Public limited', 'pink'],
-  ['019786', 'Registration no.', '6 digits', 'sky'],
-]
-const llpParts = [
-  ['AAA', 'Letter series', '3 letters', 'blue'],
-  ['-', 'Separator', 'Hyphen', 'violet'],
-  ['1234', 'Serial number', '4 digits', 'teal'],
-]
+type Segment = [code: string, label: string, meaning: string, color: string, description: string]
+
+// Derive the one-based character labels from the same slices used for highlighting.
+function segments(fields: Segment[]) {
+  let end = 0
+  return fields.map(([code, label, meaning, color, description]) => {
+    const start = end
+    end += code.length
+    const position = code.length === 1 ? `Position ${end}` : `Positions ${start + 1}–${end}`
+    return { code, label, meaning, color, description, start, end, position }
+  })
+}
+
+const cinParts = segments([
+  ['L', 'Listing status', 'Listed', 'blue', 'L means listed. An unlisted company starts with U.'],
+  ['17110', 'Industry code', '5 digits', 'violet', 'These five digits classify the company’s business activity.'],
+  ['MH', 'State', 'Maharashtra', 'teal', 'MH means the company’s registered office is in Maharashtra.'],
+  ['1973', 'Incorporation year', '4 digits', 'orange', 'The company was incorporated in 1973.'],
+  ['PLC', 'Company type', 'Public limited', 'pink', 'PLC means public limited. The first letter tells you whether it is listed.'],
+  ['019786', 'Registration no.', '6 digits', 'sky', 'Keep the leading zero in this six-digit registration number.'],
+])
+const llpParts = segments([
+  ['AAA', 'Letter series', '3 letters', 'blue', 'The first three letters identify a series. They do not indicate a state.'],
+  ['-', 'Separator', 'Hyphen', 'violet', 'Use a single hyphen between the three letters and four digits.'],
+  ['1234', 'Serial number', '4 digits', 'teal', 'The last four digits are a serial number within the series.'],
+])
 
 export function Breakdown() {
   const [isLLP, setLLP] = useState(false)
+  const [selected, setSelected] = useState<number | null>(null)
+  const detail = useRef<HTMLDivElement>(null)
+  const parts = isLLP ? llpParts : cinParts
+  const example = parts.map(({ code }) => code).join('')
+  const active = selected === null ? null : parts[selected]
+
+  useEffect(() => {
+    if (!active) return
+    detail.current?.scrollIntoView({
+      block: 'nearest',
+      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+    })
+  }, [active])
+
+  function chooseFormat(llp: boolean) {
+    if (llp !== isLLP) {
+      setSelected(null)
+      setLLP(llp)
+    }
+  }
+
   return (
     <section className="panel breakdown" aria-labelledby="break-title">
       <div className="section-heading">
-        <h2 id="break-title">{isLLP ? 'How to read an LLPIN' : 'How to read a CIN'}</h2>
+        <div>
+          <h2 id="break-title">{isLLP ? 'How to read an LLPIN' : 'How to read a CIN'}</h2>
+          <p className="parts-hint">Select a segment for details.</p>
+        </div>
         <div className="switch" role="group" aria-label="Identifier format">
-          <button aria-pressed={!isLLP} onClick={() => setLLP(false)}>
+          <button aria-pressed={!isLLP} onClick={() => chooseFormat(false)}>
             CIN
           </button>
-          <button aria-pressed={isLLP} onClick={() => setLLP(true)}>
+          <button aria-pressed={isLLP} onClick={() => chooseFormat(true)}>
             LLPIN
           </button>
         </div>
       </div>
-      <div className={isLLP ? 'parts llp-parts' : 'parts'} aria-live="polite">
-        {(isLLP ? llpParts : cinParts).map(([code, label, meaning, color]) => (
-          <div className={`part ${color}`} key={label}>
-            <code>{code}</code>
-            <span>{label}</span>
+      <div className={isLLP ? 'parts llp-parts' : 'parts'}>
+        {parts.map(({ code, label, meaning, color, position }, index) => (
+          <button
+            className={`part ${color}`}
+            key={label}
+            aria-expanded={selected === index}
+            aria-controls="segment-detail"
+            title={selected === index ? 'Hide details' : 'Show position and meaning'}
+            onClick={() => setSelected(selected === index ? null : index)}
+          >
+            <span className="drum">
+              <code>{code}</code>
+              <code aria-hidden="true" className="reverse">
+                {code}
+                <span>{position}</span>
+              </code>
+            </span>
+            <span className="part-label">{label}</span>
             <small>{meaning}</small>
-          </div>
+          </button>
         ))}
+      </div>
+      <div id="segment-detail" ref={detail} aria-live="polite" aria-atomic="true">
+        {active && (
+          <div className={`segment-info ${active.color}`}>
+            <code>
+              {example.slice(0, active.start)}
+              <mark>{active.code}</mark>
+              {example.slice(active.end)}
+            </code>
+            <p>
+              <b>{active.position}</b> {active.description}
+            </p>
+          </div>
+        )}
       </div>
       {isLLP && (
         <p className="note">

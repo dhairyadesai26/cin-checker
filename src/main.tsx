@@ -36,7 +36,7 @@ function initialDark() {
   }
 }
 
-function Header() {
+function Masthead() {
   const [dark, setDark] = useState(initialDark)
   useEffect(() => {
     document.documentElement.dataset.theme = dark ? 'dark' : 'light'
@@ -48,22 +48,40 @@ function Header() {
   }, [dark])
   return (
     <header>
-      <div className="wrap bar">
-        <a href="https://www.filesure.in/" target="_blank" rel="noreferrer" className="brand">
-          <img width="36" height="36" src="./mark.svg" alt="" />
-          FileSure
-        </a>
-        <nav aria-label="Tools">
-          <Guide />
-          <span className="divider" />
-          <button
-            className="icon-button theme"
-            aria-label={`Switch to ${dark ? 'light' : 'dark'} mode`}
-            onClick={() => setDark(!dark)}
-          >
-            {dark ? <Sun size={20} /> : <Moon size={20} />}
-          </button>
-        </nav>
+      <div className="topbar">
+        <div className="wrap bar">
+          <a href="https://www.filesure.in/" target="_blank" rel="noreferrer" className="brand">
+            <img width="36" height="36" src="./mark.svg" alt="" />
+            FileSure
+          </a>
+          <nav aria-label="Tools">
+            <Guide />
+            <span className="divider" />
+            <button
+              className="theme"
+              aria-label={`Switch to ${dark ? 'light' : 'dark'} mode`}
+              onClick={() => setDark(!dark)}
+            >
+              <Sun size={17} />
+              <Moon size={16} />
+            </button>
+          </nav>
+        </div>
+      </div>
+      <div className="wrap intro">
+        <div>
+          <h1>CIN &amp; LLPIN Checker</h1>
+          <p>Validate and decode Indian company and LLP identifiers in bulk.</p>
+        </div>
+        <div className="harbour" aria-hidden="true">
+          <img
+            src={dark ? './harbour-night.webp' : './harbour.webp'}
+            width="1080"
+            height="360"
+            alt=""
+            fetchPriority="high"
+          />
+        </div>
       </div>
     </header>
   )
@@ -272,15 +290,8 @@ function App() {
   const tooBig = count > MAX_ROWS
   return (
     <>
-      <Header />
+      <Masthead />
       <main className="wrap">
-        <div className="intro">
-          <div>
-            <h1>CIN &amp; LLPIN Checker</h1>
-            <p>Validate and decode Indian company and LLP identifiers in bulk.</p>
-          </div>
-          <img src="./skyline.svg" alt="" className="skyline" fetchPriority="high" />
-        </div>
         <section
           className={`panel entry${dragging ? ' dragging' : ''}`}
           aria-labelledby="input-title"
