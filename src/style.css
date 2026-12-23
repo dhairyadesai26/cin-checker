@@ -1238,6 +1238,9 @@ details[open] summary svg {
   }
 }
 @media (max-width: 420px) {
+  .guide-link svg {
+    display: none;
+  }
   .actions .sample svg,
   .actions .clear svg {
     display: none;
@@ -1270,9 +1273,6 @@ details[open] summary svg {
   .actions .sample svg,
   .actions .clear svg {
     display: block;
-  }
-  .guide-link svg {
-    display: none;
   }
   .bar {
     gap: 5px;
