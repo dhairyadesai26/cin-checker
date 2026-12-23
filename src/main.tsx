@@ -54,6 +54,7 @@ function Masthead() {
             <img width="1985" height="293" src="./filesure-logo.png" alt="FileSure" />
           </a>
           <nav aria-label="Tools">
+            <a className="text-button" href="#">Home</a>
             <Guide />
             <span className="divider" />
             <button
@@ -84,6 +85,47 @@ function Masthead() {
       </div>
     </header>
   )
+}
+
+function Landing() {
+  return <div className="launch">
+    <nav className="launch-nav"><a href="#" aria-label="FileSure home"><img src="./filesure-logo.png" alt="FileSure" /></a><a className="launch-small" href="#dashboard">Open checker <ArrowUpRight size={16}/></a></nav>
+    <main className="launch-main">
+      <div className="launch-hero">
+        <div className="launch-copy"><span className="launch-kicker"><span/> CORPORATE IDENTIFIER INTELLIGENCE</span>
+          <h1>Clarity in every <em>identifier.</em></h1>
+          <p>Turn a list of Indian company and LLP identifiers into structured, actionable insights. Validate formats, decode details and export results — all in your browser.</p>
+          <a className="launch-cta" href="#dashboard">Launch checker <ArrowUpRight size={21}/></a>
+          <div className="launch-trust"><LockKeyhole size={16}/> Local processing · No sign-up required</div>
+        </div>
+        <div className="launch-stage" aria-label="Illustrative CIN decoding preview">
+          <div className="launch-orbit"/><div className="launch-orbit second"/>
+          <div className="launch-preview"><div className="launch-preview-top"><ScanLine size={23}/><span>IDENTIFIER / 01</span><span className="launch-live">FORMAT VALID</span></div>
+          <div className="launch-code">L<span>17110</span>MH<span>1973</span>PLC<span>019786</span></div>
+          <div className="launch-fields"><div><small>LISTING</small><strong>Listed</strong></div><div><small>STATE</small><strong>Maharashtra</strong></div><div><small>INCORPORATION</small><strong>1973</strong></div><div><small>COMPANY TYPE</small><strong>Public limited</strong></div></div>
+          <div className="launch-preview-bottom"><span>01 / CIN anatomy</span><span>Illustrative format check</span></div></div>
+          <div className="launch-float"><LockKeyhole size={19}/><div><strong>Private by design</strong><small>Processed on your device</small></div></div>
+        </div>
+      </div>
+      <section className="launch-features" aria-label="Checker features">
+        <article><ScanLine/><small>01 / VALIDATE</small><h2>Precision at scale</h2><p>Check up to 100,000 identifiers in one batch.</p></article>
+        <article><FileInput/><small>02 / IMPORT</small><h2>From list to insight</h2><p>Paste identifiers or upload TXT and single-column CSV files.</p></article>
+        <article><FileText/><small>03 / EXPORT</small><h2>Ready for your workflow</h2><p>Explore decoded fields and export results as CSV.</p></article>
+      </section>
+      <div className="launch-end"><div><h2>Make every identifier count.</h2><p>Format validation only. Not a verification of MCA registration or company status.</p></div><a href="#dashboard">Start checking <ArrowUpRight size={18}/></a></div>
+    </main>
+    <footer className="launch-footer"><span>Independent project for FileSure</span><span>CIN &amp; LLPIN Checker</span></footer>
+  </div>
+}
+
+function Router() {
+  const [dashboard, setDashboard] = useState(window.location.hash === '#dashboard')
+  useEffect(() => {
+    const change = () => { setDashboard(window.location.hash === '#dashboard'); window.scrollTo(0, 0) }
+    window.addEventListener('hashchange', change)
+    return () => window.removeEventListener('hashchange', change)
+  }, [])
+  return dashboard ? <App /> : <Landing />
 }
 
 function App() {
@@ -465,6 +507,6 @@ function App() {
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    <Router />
   </StrictMode>,
 )
