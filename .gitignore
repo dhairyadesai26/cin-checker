@@ -1,0 +1,14 @@
+node_modules/
+dist/
+.cache/
+.env*
+*.local
+*.log
+.DS_Store
+.vscode/
+.idea/
+*.tsbuildinfo
+coverage/
+test-results/
+playwright-report/
+.private/
