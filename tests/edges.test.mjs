@@ -80,6 +80,15 @@ test('numeric extremes are structural checks and LLPINs have no inferred fields'
     assert.match(check('U17110MH' + year + 'PTC010000').errors[0], /1850.*2026/)
 })
 
+test('a short LLPIN with two malformed fields reports both corrections', () => {
+  const result = check('12-XX')
+  assert.equal(result.kind, 'LLPIN')
+  assert.equal(result.errors.length, 2)
+  assert.match(result.errors[0], /3 letters/)
+  assert.match(result.errors[1], /4 digits/)
+  assert.match(check('ABC–1234').errors[0], /Unsupported character at position 4/)
+})
+
 for (const [value, problem] of [
   ['AAA,1234', /hyphen.*position 4/i],
   ['AAA_1234', /hyphen.*position 4/i],

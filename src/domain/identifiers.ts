@@ -138,8 +138,9 @@ export function checkLine(raw: string, line = 1, currentYear = indiaYear()): Res
     )
     return result
   }
-  // Distinguish a mistyped separator in one ID from several IDs on a line.
-  if (/^[A-Za-z]{3}[^-]\d{4}$/.test(value)) {
+  // Handle misplaced column separators before looking for multiple identifiers.
+  // Unicode substitutions still get the unsupported-character diagnostic below.
+  if (/^[A-Za-z]{3}[ ,;|\t]\d{4}$/.test(value)) {
     result.kind = 'LLPIN'
     errors.push('Use a standard hyphen (-) at position 4, as in AAA-1234.')
     return result
@@ -159,7 +160,11 @@ export function checkLine(raw: string, line = 1, currentYear = indiaYear()): Res
   const id = value.toUpperCase()
   const cinLike =
     id.length === 21 || /^[LU]\d{4}/.test(id) || /^[A-Z0-9]\d{5}[A-Z]{2}\d{4}/.test(id)
-  const llpLike = id.length === 8 || /^[A-Z]{3}[-\d]/.test(id) || /^.{0,5}-\d/.test(id)
+  const llpLike =
+    id.length === 8 ||
+    /^[A-Z]{3}[-\d]/.test(id) ||
+    /^.{0,5}-\d/.test(id) ||
+    /^[A-Z0-9]{1,4}-[A-Z0-9]{1,5}$/.test(id)
   result.kind = cinLike ? 'CIN' : llpLike ? 'LLPIN' : 'Unknown'
   const space = id.indexOf(' ')
   if (space >= 0) {
