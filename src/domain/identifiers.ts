@@ -83,13 +83,10 @@ export type Result = {
   registration?: string
 }
 
+const yearInIndia = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Kolkata', year: 'numeric' })
+
 export function indiaYear(date = new Date()) {
-  return Number(
-    new Intl.DateTimeFormat('en-US', {
-      timeZone: 'Asia/Kolkata',
-      year: 'numeric',
-    }).format(date),
-  )
+  return Number(yearInIndia.format(date))
 }
 
 function checkLLPIN(id: string, errors: string[]) {
@@ -112,6 +109,19 @@ function checkLLPIN(id: string, errors: string[]) {
     errors.push('The LLPIN must end in exactly 4 digits after the hyphen.')
 }
 
+const idShape = /^(?:[A-Z]{3}-?\d{4}|[A-Z]\d{5}[A-Z]{2}\d{4}[A-Z]{3}\d{6})$/i
+const joinedIds = /^(?:[A-Z]{3}-\d{4}|[LU]\d{5}[A-Z]{2}\d{4}[A-Z]{3}\d{6}){2,}$/i
+
+function hasMultipleIds(value: string) {
+  if (!/[,;|\s]/.test(value)) return value.length >= 16 && joinedIds.test(value)
+  const tokens = value.split(/[,;|\s]+/).filter(Boolean)
+  if (tokens.length < 2) return false
+  // A space can also be a typo inside a single CIN. Be stricter for spaces.
+  return /[,;|\t]/.test(value)
+    ? tokens.some((token) => idShape.test(token))
+    : tokens.every((token) => idShape.test(token))
+}
+
 // Preserve invalid text and line numbers for correction. Never coerce Unicode
 // lookalikes with toUpperCase() before checking for non-ASCII input.
 export function checkLine(raw: string, line = 1, currentYear = indiaYear()): Result {
@@ -128,17 +138,17 @@ export function checkLine(raw: string, line = 1, currentYear = indiaYear()): Res
     )
     return result
   }
-  const tokens = value.split(/\s+/)
-  const several =
-    tokens.length > 1 &&
-    tokens.every((token) =>
-      /^(?:[A-Z]{3}-?\d{4}|[A-Z]\d{5}[A-Z]{2}\d{4}[A-Z]{3}\d{6})$/i.test(token),
-    )
-  if (/[,;|\t]/.test(value) || several) {
+  // Distinguish a mistyped separator in one ID from several IDs on a line.
+  if (/^[A-Za-z]{3}[^-]\d{4}$/.test(value)) {
+    result.kind = 'LLPIN'
+    errors.push('Use a standard hyphen (-) at position 4, as in AAA-1234.')
+    return result
+  }
+  if (hasMultipleIds(value)) {
     errors.push('Separate identifiers with a new line. Paste just one identifier per line.')
     return result
   }
-  const bad = value.match(/[^\x20-\x7e]/)
+  const bad = value.match(/[^\x20-\x7e]|[,;|]/)
   if (bad) {
     const pos = (bad.index ?? 0) + 1
     errors.push(
@@ -149,7 +159,7 @@ export function checkLine(raw: string, line = 1, currentYear = indiaYear()): Res
   const id = value.toUpperCase()
   const cinLike =
     id.length === 21 || /^[LU]\d{4}/.test(id) || /^[A-Z0-9]\d{5}[A-Z]{2}\d{4}/.test(id)
-  const llpLike = id.length === 8 || id.includes('-') || /^[A-Z]{3}\d/.test(id)
+  const llpLike = id.length === 8 || /^[A-Z]{3}[-\d]/.test(id) || /^.{0,5}-\d/.test(id)
   result.kind = cinLike ? 'CIN' : llpLike ? 'LLPIN' : 'Unknown'
   const space = id.indexOf(' ')
   if (space >= 0) {

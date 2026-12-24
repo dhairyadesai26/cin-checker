@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowRight, CircleCheck, CircleX, Search, X } from 'lucide-react'
 import { checkLine, type Result } from './domain/identifiers.ts'
-import { MAX_CHARS, sizeError } from './domain/batch.ts'
+import { exceedsLimit, MAX_CHARS, sizeError } from './domain/batch.ts'
 import { exampleCIN, exampleLLPIN } from './examples.ts'
 
 export type BatchLink = {
@@ -149,10 +149,13 @@ export function QuickCheck({ hasDraft, openBatch }: BatchLink) {
           onChange={() => setMessage('')}
           onPaste={(event) => {
             const value = event.clipboardData.getData('text')
-            if (value.length > MAX_CHARS) {
+            const input = event.currentTarget
+            const kept = input.value.length - ((input.selectionEnd ?? 0) - (input.selectionStart ?? 0))
+            const multiple = /[\r\n]/.test(value.trim())
+            if (multiple ? exceedsLimit(value) : value.length + kept > MAX_CHARS) {
               event.preventDefault()
               setMessage(sizeError)
-            } else if (/[\r\n]/.test(value.trim())) {
+            } else if (multiple) {
               // A single-line input would silently join the pasted identifiers.
               event.preventDefault()
               if (hasDraft) setMessage('A batch is already open. Paste this list in the bulk checker to add it.')

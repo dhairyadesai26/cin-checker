@@ -24,6 +24,7 @@ The first four rows pass the format check. Filter to **Invalid** and choose **Ed
 - Entries stay in input order. Blank lines are skipped. Repetitions are intentional and keep their original line numbers.
 - Import appends UTF-8 plain text or single-column CSV. The CSV reader skips a first row named CIN, LLPIN, CIN/LLPIN, Identifier or Identifiers. Line numbers refer to the editable text after import.
 - Input limits are 100,000 non-empty entries, 3,000,000 text code units and 3 MB per file. Oversized files and pastes receive a visible error.
+- The editor splits long lists into sections of 500 lines. Use the arrows under the editor to browse them. **Check all identifiers** processes every section. **Edit line** opens the right section and selects the original line.
 - The example diagram switches between CIN and LLPIN. The format guide lists every supported region and company type. The theme switch is the only preference saved by the app.
 
 ## What a valid result means
@@ -61,6 +62,20 @@ npm run preview
 
 The test suite uses Node's native TypeScript support and test runner. The benchmark checks a mixed 100,000-entry input, verifies the last page and counts the rows in the exported file. It measures local parser and export work. Network traffic, UI rendering, service uptime and simultaneous visitors are outside this benchmark.
 
+### Validation and browser tests
+
+The [edge tests](tests/edges.test.mjs) exercise every supported region and ownership code, all unsupported alphabetic region and ownership combinations, and printable ASCII substitutions at each position of the two sample identifiers. They also cover Unicode lookalikes, numeric bounds, combined identifiers, invalid CSV rows and formula-like cells. [Editor tests](tests/editor.test.mjs) check decoding, line numbers and edits across section boundaries.
+
+To run the optional [Chromium tests](tests/browser.cjs) after building, install Playwright locally. It is only used for browser tests.
+
+```sh
+npm install --no-save --package-lock=false playwright
+npx playwright install chromium
+node --test tests/browser.cjs
+```
+
+Set `CHROME_PATH` to use an existing Chromium executable. The suite serves the production files from `dist/` through Playwright's request handler. It checks clipboard denial, slow and failed imports, worker failures, stale replies, download retries, narrow screens and a full 100,000-entry check, edit and export.
+
 ## Implementation
 
 - [Navigation](src/Site.tsx) uses hash links so the page works on a static host. The bulk editor stays mounted when you visit Home, preserving the draft, results and filters until you clear or reload. A new paste on Home cannot overwrite an open batch. Identifiers are never placed in the URL.
@@ -68,7 +83,8 @@ The test suite uses Node's native TypeScript support and test runner. The benchm
 - [Identifier rules](src/domain/identifiers.ts) contain the code maps, India-local year and field-level checks. A malformed CIN of the correct length can report several errors together. Invalid rows withhold decoded facts.
 - [Batch processing](src/domain/batch.ts) separates validation, paging, file parsing and spreadsheet-safe CSV encoding. Quote escaping and a leading apostrophe on formula-like cells reduce the risk of spreadsheet formula execution. Import industry and registration columns as text in spreadsheets to preserve leading zeroes.
 - [Web worker](src/worker.ts) retains all checked rows and sends the UI only the active 25-row page. It builds CSV files in chunks. Editing cancels outstanding checks and discards stale results.
-- [Editor](src/main.tsx) uses a native text area with a small scrolling line-number gutter. [Results](src/Results.tsx) show a table on wide screens and labelled fields on phones.
+- The [editor](src/main.tsx) keeps a [sectioned draft](src/domain/editor.ts) in memory and renders one section in a native text area. [Results](src/Results.tsx) show a table on wide screens and labelled fields on phones.
+- The [worker controller](src/useBatch.ts) cancels stale jobs when the input changes. A worker that stops responding times out after 60 seconds. A file read times out after 30 seconds. Failed imports preserve the previous draft and results. A failed download can be retried from the same report.
 - [Guide](src/Guide.tsx) uses each segment’s length to calculate both its position and the highlighted slice in the full example. Select a segment with a mouse, touch, Enter or Space. The [CSS](src/style.css) rotates two faces of a key around a shared axis. Reduced motion switches to the selected face immediately.
 - React, TypeScript and Vite produce static assets with relative paths. Fonts and icons are bundled. The application has no server-side validator, analytics, third-party scripts or identifier storage. The static host still handles normal page and asset requests.
 - [GitHub Pages](https://github.com/dhairyadesai26/cin-checker/tree/gh-pages) serves the contents of the production build. To publish an update, run the tests and build, then deploy the contents of `dist/` with a `.nojekyll` file to the root of `gh-pages`. Never publish local caches, environment files or user lists. For sustained high traffic, select CDN capacity and availability targets based on measured traffic and the host's service limits.

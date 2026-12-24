@@ -17,7 +17,8 @@ const labels = { all: 'All', valid: 'Valid', invalid: 'Invalid' }
 
 type Props = {
   data: Page
-  exporting: boolean
+  pending?: 'check' | 'page' | 'export'
+  failure: string
   changePage: (filter: Filter, page: number) => void
   download: () => void
   edit: (line: number) => void
@@ -104,7 +105,8 @@ function ResultRow({ row, edit }: { row: Result; edit: Props['edit'] }) {
   )
 }
 
-export function Results({ data, exporting, changePage, download, edit }: Props) {
+export function Results({ data, pending, failure, changePage, download, edit }: Props) {
+  const [pageError, setPageError] = useState('')
   const { total, filter, page, rows } = data
   const count = filter === 'all' ? total : data[filter]
   const pages = Math.ceil(count / PAGE_SIZE)
@@ -113,18 +115,22 @@ export function Results({ data, exporting, changePage, download, edit }: Props) 
     <section className="panel results" aria-labelledby="results-title">
       <div className="section-heading">
         <h2 id="results-title">Results</h2>
-        <button className="secondary" onClick={download} disabled={exporting}>
+        <button className="secondary" onClick={download} disabled={!!pending}>
           <Download size={17} />
-          {exporting ? 'Preparing…' : 'Export CSV'}
+          {pending === 'export' ? 'Preparing…' : 'Export CSV'}
         </button>
       </div>
-      <div className="filters" role="group" aria-label="Filter results">
+      {failure && <p className="result-error" role="alert">{failure}</p>}
+      <div className={total >= 1000 ? 'filters large' : 'filters'} role="group" aria-label="Filter results">
         {(['all', 'valid', 'invalid'] as const).map((k) => (
           <button
             key={k}
             aria-pressed={filter === k}
-            disabled={k !== 'all' && !data[k]}
-            onClick={() => changePage(k, 1)}
+            disabled={!!pending || (k !== 'all' && !data[k])}
+            onClick={() => {
+              setPageError('')
+              changePage(k, 1)
+            }}
           >
             {labels[k]} <b>{number.format(k === 'all' ? total : data[k])}</b>
           </button>
@@ -158,8 +164,11 @@ export function Results({ data, exporting, changePage, download, edit }: Props) 
             <button
               className="icon-button"
               aria-label="Previous page"
-              disabled={page === 1}
-              onClick={() => changePage(filter, page - 1)}
+              disabled={!!pending || page === 1}
+              onClick={() => {
+                setPageError('')
+                changePage(filter, page - 1)
+              }}
             >
               <ChevronLeft size={20} />
             </button>
@@ -167,15 +176,19 @@ export function Results({ data, exporting, changePage, download, edit }: Props) 
               Page{' '}
               <input
                 type="number"
+                disabled={!!pending}
                 min={1}
                 max={pages}
                 key={filter + page}
                 defaultValue={page}
+                aria-describedby={pageError ? 'page-error' : undefined}
+                onInput={() => setPageError('')}
                 onBlur={(e) => {
                   const n = e.target.valueAsNumber
-                  if (Number.isInteger(n) && n > 0 && n <= pages && n !== page)
-                    changePage(filter, n)
-                  else e.target.value = String(page)
+                  if (!Number.isInteger(n) || n < 1 || n > pages) {
+                    setPageError(`Enter a whole page number from 1 to ${number.format(pages)}.`)
+                    e.target.value = String(page)
+                  } else if (n !== page) changePage(filter, n)
                 }}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') e.currentTarget.blur()
@@ -186,12 +199,16 @@ export function Results({ data, exporting, changePage, download, edit }: Props) 
             <button
               className="icon-button"
               aria-label="Next page"
-              disabled={page === pages}
-              onClick={() => changePage(filter, page + 1)}
+              disabled={!!pending || page === pages}
+              onClick={() => {
+                setPageError('')
+                changePage(filter, page + 1)
+              }}
             >
               <ChevronRight size={20} />
             </button>
           </div>
+          {pageError && <p className="result-error" id="page-error" role="alert">{pageError}</p>}
         </nav>
       )}
       <p className="note">

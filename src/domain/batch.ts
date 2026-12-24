@@ -8,6 +8,19 @@ export const sizeError =
 export type Filter = 'all' | 'valid' | 'invalid'
 export type Batch = Record<Filter, Result[]>
 
+// Stop counting as soon as the result is known to be over the limit.
+export function countEntries(text: string) {
+  let count = 0
+  for (const match of text.matchAll(/[^\r\n]+/g)) {
+    if (match[0].trim() && ++count > MAX_ROWS) break
+  }
+  return count
+}
+
+export function exceedsLimit(text: string) {
+  return text.length > MAX_CHARS || countEntries(text) > MAX_ROWS
+}
+
 export function checkBatch(text: string, currentYear = indiaYear()): Batch {
   if (text.length > MAX_CHARS) throw new RangeError(sizeError)
   const batch: Batch = { all: [], valid: [], invalid: [] }
@@ -25,7 +38,17 @@ export function checkBatch(text: string, currentYear = indiaYear()): Batch {
   return batch
 }
 
+export function filteredRows(batch: Batch, filter: Filter) {
+  if (filter !== 'all' && filter !== 'valid' && filter !== 'invalid')
+    throw new RangeError('Choose All, Valid or Invalid results.')
+  return batch[filter]
+}
+
 export function getPage(batch: Batch, filter: Filter, page: number) {
+  const rows = filteredRows(batch, filter)
+  const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE))
+  if (!Number.isInteger(page) || page < 1 || page > pages)
+    throw new RangeError(`Choose a page from 1 to ${pages}.`)
   const offset = (page - 1) * PAGE_SIZE
   return {
     total: batch.all.length,
@@ -33,7 +56,7 @@ export function getPage(batch: Batch, filter: Filter, page: number) {
     invalid: batch.invalid.length,
     filter,
     page,
-    rows: batch[filter].slice(offset, offset + PAGE_SIZE),
+    rows: rows.slice(offset, offset + PAGE_SIZE),
   }
 }
 export type Page = ReturnType<typeof getPage>
@@ -79,20 +102,38 @@ export function exportCsv(results: Result[]): Blob {
   return new Blob([...chunks, chunk], { type: 'text/csv;charset=utf-8' })
 }
 
+export class ImportError extends Error {}
+
+const encodingError = 'Choose a UTF-8 text file or single-column CSV.'
+
+export function decodeFile(bytes: ArrayBuffer) {
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+  } catch {
+    throw new ImportError(encodingError)
+  }
+}
+
 export function importText(text: string, csv: boolean): string {
   if (text.length > MAX_CHARS) throw new RangeError(sizeError)
-  if (/[\0\uFFFD]/.test(text)) throw new Error('Choose a UTF-8 text file or single-column CSV.')
-  if (!csv) return text
+  if (/[\0\uFFFD]/.test(text)) throw new ImportError(encodingError)
+  if (!csv) {
+    if (countEntries(text) > MAX_ROWS) throw new RangeError(sizeError)
+    return text
+  }
   let first = true
+  let row = 0
   const lines: string[] = []
   for (const match of text.matchAll(/[^\r\n]*(?:\r\n?|\n|$)/g)) {
+    row++
     const cell = match[0].trim()
     if (!cell) continue
     if (!/^(?:"(?:[^"]|"")*"|[^",;|\t]*)$/.test(cell)) {
-      throw new Error('Choose a single-column CSV with one identifier per row.')
+      throw new ImportError(`Check row ${row} for extra columns or unmatched quotes. Use a single-column CSV.`)
     }
     const value = cell.startsWith('"') ? cell.slice(1, -1).replaceAll('""', '"') : cell
-    if (first && /^(cin|llpin|cin\s*\/\s*llpin|identifiers?)$/i.test(value)) {
+    if (!value.trim()) continue
+    if (first && /^(cin|llpin|cin\s*\/\s*llpin|identifiers?)$/i.test(value.trim())) {
       first = false
       continue
     }

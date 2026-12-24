@@ -2,6 +2,8 @@ import { StrictMode, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   AlertCircle,
+  ChevronLeft,
+  ChevronRight,
   Clipboard,
   FileInput,
   FileText,
@@ -12,39 +14,52 @@ import {
 } from 'lucide-react'
 import { Breakdown } from './Guide.tsx'
 import { Results } from './Results.tsx'
-import { importText, MAX_CHARS, MAX_ROWS, sizeError, type Page } from './domain/batch.ts'
-import type { Reply, Request } from './worker.ts'
+import {
+  decodeFile, exceedsLimit, ImportError, importText, MAX_CHARS, MAX_ROWS, sizeError,
+} from './domain/batch.ts'
+import {
+  createDraft, readDraft, SECTION_LINES, sectionAt, sectionForLine, updateSection, type Draft,
+} from './domain/editor.ts'
+import { useBatch } from './useBatch.ts'
 import './style.css'
 import { Site } from './Site.tsx'
 import { sample } from './examples.ts'
+
+async function readFile(file: File) {
+  let timer: number | undefined
+  try {
+    return await Promise.race([
+      file.arrayBuffer(),
+      new Promise<never>((_, reject) => {
+        timer = window.setTimeout(() => {
+          reject(new ImportError('Reading the file timed out. Try again with a local copy.'))
+        }, 30_000)
+      }),
+    ])
+  } finally {
+    window.clearTimeout(timer)
+  }
+}
 
 function App() {
   const editor = useRef<HTMLTextAreaElement>(null)
   const fileInput = useRef<HTMLInputElement>(null)
   const gutter = useRef<HTMLDivElement>(null)
-  const worker = useRef<Worker | null>(null)
+  const { data, pending, failure, reset, run } = useBatch()
+  const checking = pending === 'check'
   const output = useRef<HTMLDivElement>(null)
   const revision = useRef(0)
-  const [count, setCount] = useState(0)
+  const [draft, setDraft] = useState(() => createDraft(''))
+  const count = draft.entries
   const [error, setError] = useState('')
-  const [data, setData] = useState<Page>()
-  const [checking, setChecking] = useState(false)
-  const [exporting, setExporting] = useState(false)
   const [loadingFile, setLoadingFile] = useState(false)
   const [dragging, setDragging] = useState(false)
 
-  useEffect(
-    () => () => {
-      worker.current?.terminate()
-    },
-    [],
-  )
-
-  function syncGutter() {
+  function syncGutter(first = draft.first) {
     const input = editor.current!
     const numbers = gutter.current!
     const lineHeight = parseFloat(getComputedStyle(input).lineHeight)
-    const start = Math.floor(input.scrollTop / lineHeight)
+    const start = first - 1 + Math.floor(input.scrollTop / lineHeight)
     numbers.toggleAttribute('data-wide', start > 9990)
     numbers.style.transform = `translateY(-${input.scrollTop % lineHeight}px)`
     numbers.textContent = Array.from(
@@ -53,41 +68,38 @@ function App() {
     ).join('\n')
   }
 
-  function changed() {
+  function changed(next: Draft) {
     // Cancel stale jobs immediately, including in-flight pagination/export.
     revision.current++
-    worker.current?.terminate()
-    worker.current = null
-    setChecking(false)
-    setExporting(false)
-    setData(undefined)
-    const value = editor.current!.value
-    let n = 0
-    if (value.length <= MAX_CHARS) {
-      for (const match of value.matchAll(/[^\n]+/g)) {
-        if (match[0].trim() && ++n > MAX_ROWS) break
-      }
-    }
-    setCount(n)
-    setError(value.length > MAX_CHARS || n > MAX_ROWS ? sizeError : '')
-    syncGutter()
+    setLoadingFile(false)
+    reset()
+    setDraft(next)
+    setError(next.length > MAX_CHARS || next.entries > MAX_ROWS ? sizeError : '')
+    syncGutter(next.first)
   }
 
-  function fill(value: string) {
+  function show(next: Draft) {
     const input = editor.current!
-    if (value.length > MAX_CHARS) {
-      setError(sizeError)
-      return
-    }
-    input.value = value
+    setDraft(next)
+    input.value = next.current.value
     input.setSelectionRange(0, 0)
     input.scrollTop = input.scrollLeft = 0
-    changed()
+    syncGutter(next.first)
     input.focus({ preventScroll: true })
   }
 
+  function fill(value: string, line = 1) {
+    if (exceedsLimit(value)) {
+      setError(sizeError)
+      return
+    }
+    const next = sectionForLine(createDraft(value), line)
+    show(next)
+    changed(next)
+  }
+
   async function paste() {
-    const version = revision.current
+    const version = ++revision.current
     try {
       const value = await navigator.clipboard.readText()
       if (version !== revision.current) return
@@ -106,7 +118,7 @@ function App() {
   }
 
   async function importFile(files: FileList | null) {
-    if (!files?.length) return
+    if (!files?.length || loadingFile) return
     const file = files[0]
     if (files.length !== 1 || !/\.(txt|csv)$/i.test(file.name)) {
       setError('Choose one .txt or single-column .csv file.')
@@ -118,70 +130,29 @@ function App() {
     }
     const version = ++revision.current
     setLoadingFile(true)
+    setError('')
     try {
-      const value = importText(await file.text(), /\.csv$/i.test(file.name))
+      const bytes = await readFile(file)
       if (version !== revision.current) return
+      const value = importText(decodeFile(bytes), /\.csv$/i.test(file.name))
       if (!value.trim()) {
         setError('The file contains no identifiers.')
         return
       }
-      const current = editor.current!.value
+      const current = readDraft(draft)
       fill(current.trim() ? current.trimEnd() + '\n' + value : value)
     } catch (e) {
-      if (version === revision.current)
-        setError(e instanceof Error ? e.message : 'Could not read this file.')
+      if (version !== revision.current) return
+      const known = e instanceof ImportError || (e instanceof RangeError && e.message === sizeError)
+      setError(known ? e.message : 'Could not read this file. Check that it is accessible and try again.')
     } finally {
-      setLoadingFile(false)
-    }
-  }
-
-  function run(request: Request) {
-    function failure(message: string) {
-      setError(message)
-      setChecking(false)
-      setExporting(false)
-    }
-    try {
-      if (request.action === 'check') {
-        worker.current?.terminate()
-        const job = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
-        worker.current = job
-        job.onerror = () => {
-          if (worker.current !== job) return
-          worker.current = null
-          job.terminate()
-          setData(undefined)
-          failure('The checker could not load. Refresh the page and try again.')
-        }
-        job.onmessage = ({ data: reply }: MessageEvent<Reply>) => {
-          if (worker.current !== job) return
-          if ('error' in reply) {
-            failure(reply.error)
-            return
-          }
-          if ('file' in reply) {
-            const url = URL.createObjectURL(reply.file)
-            const link = document.createElement('a')
-            link.href = url
-            link.download = 'identifier-results.csv'
-            link.click()
-            setTimeout(() => URL.revokeObjectURL(url), 30000)
-            setExporting(false)
-            return
-          }
-          setData(reply.page)
-          setChecking(false)
-        }
-      }
-      worker.current?.postMessage(request)
-    } catch {
-      failure('This browser could not start a background check. Try a current browser.')
+      if (version === revision.current) setLoadingFile(false)
     }
   }
 
   function check() {
-    if (checking || loadingFile) return
-    const text = editor.current!.value
+    if (pending || loadingFile) return
+    const text = readDraft(draft)
     if (text.length > MAX_CHARS || count > MAX_ROWS) {
       setError(sizeError)
       return
@@ -192,8 +163,6 @@ function App() {
       return
     }
     setError('')
-    setChecking(true)
-    setExporting(false)
     run({ action: 'check', text })
   }
 
@@ -208,20 +177,23 @@ function App() {
   }, [data])
 
   function edit(line: number) {
+    const next = sectionForLine(draft, line)
+    show(next)
     const input = editor.current!
     const text = input.value
     let start = 0
-    for (let i = 1; i < line; i++) start = text.indexOf('\n', start) + 1
+    for (let i = next.first; i < line; i++) start = text.indexOf('\n', start) + 1
     const end = text.indexOf('\n', start)
     input.focus({ preventScroll: true })
     input.setSelectionRange(start, end < 0 ? text.length : end)
-    input.scrollTop = Math.max(0, (line - 2) * parseFloat(getComputedStyle(input).lineHeight))
+    input.scrollTop = Math.max(0, (line - next.first - 1) * parseFloat(getComputedStyle(input).lineHeight))
     input.scrollIntoView({ block: 'center' })
   }
 
   const tooBig = count > MAX_ROWS
+  const inputError = error || (!data ? failure : '')
   return (
-    <Site hasDraft={count > 0 || loadingFile || error === sizeError} startBatch={fill}>
+    <Site hasDraft={count > 0 || loadingFile} startBatch={fill}>
       <main className="wrap">
         <section
           className={`panel entry${dragging ? ' dragging' : ''}`}
@@ -296,19 +268,25 @@ function App() {
               autoCapitalize="characters"
               rows={5}
               placeholder={'L17110MH1973PLC019786\nAAA-1234\nU62013MH2023PTC411571'}
-              onScroll={syncGutter}
-              onChange={changed}
+              onScroll={() => syncGutter()}
+              onChange={(e) => changed(updateSection(draft, e.currentTarget.value))}
               onPaste={(e) => {
                 const incoming = e.clipboardData.getData('text')
                 const field = e.currentTarget
-                if (
-                  incoming.length +
-                    field.value.length -
-                    (field.selectionEnd - field.selectionStart) >
-                  MAX_CHARS
-                ) {
+                if (incoming.length > MAX_CHARS) {
                   e.preventDefault()
                   setError(sizeError)
+                  return
+                }
+                const before = field.value.slice(0, field.selectionStart)
+                const after = field.value.slice(field.selectionEnd)
+                const next = updateSection(draft, before + incoming.replace(/\r\n?/g, '\n') + after)
+                if (next.entries > MAX_ROWS || next.length > MAX_CHARS) {
+                  e.preventDefault()
+                  setError(sizeError)
+                } else if (next.current.lines > SECTION_LINES) {
+                  e.preventDefault()
+                  fill(readDraft(next), draft.first)
                 }
               }}
               onKeyDown={(e) => {
@@ -318,7 +296,7 @@ function App() {
                 }
               }}
             />
-            {!count && !error && (
+            {!count && !inputError && !loadingFile && (
               <button className="paste" onClick={paste}>
                 <Clipboard size={15} />
                 Paste
@@ -331,12 +309,35 @@ function App() {
                 {count === 1 ? 'entry' : 'entries'}
               </span>
             </div>
+            {draft.parts.length > 1 && (
+              <nav className="input-pages" aria-label="Input sections">
+                <button
+                  className="icon-button"
+                  aria-label="Previous input section"
+                  disabled={!draft.index}
+                  onClick={() => show(sectionAt(draft, draft.index - 1))}
+                >
+                  <ChevronLeft size={18} />
+                </button>
+                <span aria-live="polite">
+                  Lines {draft.first.toLocaleString('en-IN')}–{(draft.first + draft.current.lines - 1).toLocaleString('en-IN')} of {draft.lines.toLocaleString('en-IN')}
+                </span>
+                <button
+                  className="icon-button"
+                  aria-label="Next input section"
+                  disabled={draft.index === draft.parts.length - 1}
+                  onClick={() => show(sectionAt(draft, draft.index + 1))}
+                >
+                  <ChevronRight size={18} />
+                </button>
+              </nav>
+            )}
           </div>
           <div role="alert" id="input-error">
-            {error && (
+            {inputError && (
               <>
                 <AlertCircle size={17} />
-                <span>{error}</span>
+                <span>{inputError}</span>
               </>
             )}
           </div>
@@ -348,11 +349,11 @@ function App() {
             <button
               className="primary"
               onClick={check}
-              disabled={checking || loadingFile}
+              disabled={!!pending || loadingFile}
               aria-keyshortcuts="Control+Enter Meta+Enter"
             >
               <ScanLine size={20} />
-              {checking ? 'Checking…' : 'Check identifiers'}
+              {checking ? 'Checking…' : draft.parts.length > 1 ? 'Check all identifiers' : 'Check identifiers'}
             </button>
           </div>
           {dragging && (
@@ -373,13 +374,11 @@ function App() {
           <div ref={output} className="output" tabIndex={-1}>
             <Results
               data={data}
-              exporting={exporting}
+              pending={pending}
+              failure={failure}
               edit={edit}
               changePage={(filter, page) => run({ action: 'page', filter, page })}
-              download={() => {
-                setExporting(true)
-                run({ action: 'export', filter: data.filter })
-              }}
+              download={() => run({ action: 'export', filter: data.filter })}
             />
           </div>
         )}
